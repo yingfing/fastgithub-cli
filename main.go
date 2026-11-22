@@ -19,26 +19,37 @@ var version = "dev"
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
 
-	cfgPath := flag.String("c", "/etc/gofastgithub.yaml", "配置文件路径")
-	showVersion := flag.Bool("v", false, "显示版本")
-	installCA := flag.Bool("install-ca", false, "打印 CA 证书安装方法")
-	flag.Parse()
+	// CLI 子命令（对齐 fastgithub-cli 的命令风格）
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "install-ca":
+			installCA()
+			return
+		case "version":
+			fmt.Println("gofastgithub", version)
+			return
+		case "test":
+			testDomains()
+			return
+		case "serve", "start", "-c", "-v":
+			// serve 直接落到默认流程；-c/-v 保持 flag 兼容
+		default:
+			fmt.Printf("未知命令 %s\n用法:\n  gofastgithub [serve]           启动服务（默认）\n  gofastgithub install-ca        打印 CA 安装方法\n  gofastgithub test              对加速域名做一轮优选测速\n  gofastgithub version           版本\n", os.Args[1])
+			return
+		}
+	}
 
+	flagCfg := flag.String("c", "/etc/gofastgithub.yaml", "配置文件路径")
+	showVersion := flag.Bool("v", false, "显示版本")
+	flag.Parse()
 	if *showVersion {
 		fmt.Println("gofastgithub", version)
 		return
 	}
 
-	cfg, err := LoadConfig(*cfgPath)
+	cfg, err := LoadConfig(*flagCfg)
 	if err != nil {
 		log.Fatalf("配置错误: %v", err)
-	}
-
-	if *installCA {
-		fmt.Println("CA 证书:", cfg.CAFile)
-		fmt.Println("安装（Debian/Ubuntu/OpenWrt 类）:")
-		fmt.Printf("  cp %s /usr/local/share/ca-certificates/gofastgithub.crt && update-ca-certificates\n", cfg.CAFile)
-		return
 	}
 
 	pool := NewIPPool(cfg)
@@ -88,4 +99,44 @@ func mustDir(path string) string {
 	dir := filepath.Dir(path)
 	os.MkdirAll(dir, 0755)
 	return dir
+}
+
+// installCA 打印 CA 安装命令
+func installCA() {
+	cfg, err := LoadConfig(os.Getenv("GFG_CONFIG"))
+	if err != nil {
+		log.Fatalf("配置错误: %v", err)
+	}
+	fmt.Println("CA 证书:", cfg.CAFile)
+	fmt.Println("安装（Debian/Ubuntu/OpenWrt 类）:")
+	fmt.Printf("  cp %s /usr/local/share/ca-certificates/gofastgithub.crt && update-ca-certificates\n", cfg.CAFile)
+	fmt.Println("客户端也可手动导入该 crt 文件")
+}
+
+// testDomains 对所有加速域名做一轮 DoH + 测速，打印结果（类似 cli 的诊断能力）
+func testDomains() {
+	cfgPath := "/etc/gofastgithub.yaml"
+	if v := os.Getenv("GFG_CONFIG"); v != "" {
+		cfgPath = v
+	}
+	cfg, err := LoadConfig(cfgPath)
+	if err != nil {
+		log.Fatalf("配置错误: %v", err)
+	}
+	pool := NewIPPool(cfg)
+	fmt.Printf("%-28s %s\n", "域名", "优选 IP（按延迟排序）")
+	for _, d := range cfg.Domains {
+		if pool.Refresh(d) {
+			pool.mu.Lock()
+			entries := pool.pool[d]
+			pool.mu.Unlock()
+			line := ""
+			for _, e := range entries {
+				line += fmt.Sprintf("%s(%.0fms) ", e.IP, e.Ms)
+			}
+			fmt.Printf("%-28s %s\n", d, line)
+		} else {
+			fmt.Printf("%-28s ✗ 解析/测速失败\n", d)
+		}
+	}
 }

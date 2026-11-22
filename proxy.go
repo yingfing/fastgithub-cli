@@ -166,8 +166,8 @@ func (u *Upstream) ServeProxy(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer up.Close()
-		go io.Copy(up, client)
-		io.Copy(client, up)
+		go io.Copy(up, &CountingReader{r: client, host: r.Host})
+		io.Copy(client, &CountingReader{r: up, host: r.Host})
 		return
 	}
 
@@ -199,6 +199,7 @@ func serveMITM(tlsConn *tls.Conn, u *Upstream, host string) {
 			tlsConn.Write([]byte("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"))
 			return
 		}
+		resp.Body = &CountingReader{r: resp.Body, host: req.Host}
 		resp.Write(tlsConn)
 		resp.Body.Close()
 	}
@@ -247,8 +248,8 @@ func (u *Upstream) handleTransparent(client net.Conn, tlsMode bool) {
 			return
 		}
 		defer up.Close()
-		go io.Copy(up, client)
-		io.Copy(client, up)
+		go io.Copy(up, &CountingReader{r: client, host: origHost})
+		io.Copy(client, &CountingReader{r: up, host: origHost})
 		return
 	}
 
