@@ -46,8 +46,9 @@ jobs:
         run: |
           mkdir -p dist
           LDFLAGS="-s -w -X main.version=${VERSION}"
+          # GOARM 仅对 arm 架构有效（合法值只有 5/6/7），其余架构不设
+          if [ -n "${{ matrix.goarm }}" ]; then export GOARM="${{ matrix.goarm }}"; fi
           GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
-          GOARM=${{ matrix.goarm || 0 }} \
             go build -trimpath -ldflags="$LDFLAGS" \
             -o "dist/gofastgithub_${{ matrix.goos }}-${{ matrix.goarch }}" .
           chmod +x dist/gofastgithub_*
