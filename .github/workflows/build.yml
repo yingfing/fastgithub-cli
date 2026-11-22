@@ -1,0 +1,84 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [go-port]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GOFLAGS: -mod=readonly
+
+jobs:
+  build:
+    name: build ${{ matrix.goos }}-${{ matrix.goarch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: arm
+            goarm: 7          # 玩客云 armv7
+            archive: tar.gz
+          - goos: linux
+            goarch: arm64
+            archive: tar.gz
+          - goos: linux
+            goarch: amd64
+            archive: tar.gz
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.21'
+
+      - name: Build
+        shell: bash
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist
+          LDFLAGS="-s -w -X main.version=${VERSION}"
+          GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
+          GOARM=${{ matrix.goarm || 0 }} \
+            go build -trimpath -ldflags="$LDFLAGS" \
+            -o "dist/gofastgithub_${{ matrix.goos }}-${{ matrix.goarch }}" .
+          chmod +x dist/gofastgithub_*
+
+      - name: Package
+        shell: bash
+        run: |
+          cp README.md config.yaml dist/
+          cp -r scripts dist/
+          tar -czf "gofastgithub_${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz" -C dist .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gofastgithub_${{ matrix.goos }}-${{ matrix.goarch }}
+          path: gofastgithub_*.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Create release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*.tar.gz
+          generate_release_notes: true
