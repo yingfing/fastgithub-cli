@@ -27,6 +27,7 @@ namespace FastGithub.DomainResolve
         private const string LOCALHOST = "localhost";
 
         private readonly DnscryptProxy dnscryptProxy;
+        private readonly DohClient dohClient;
         private readonly FastGithubConfig fastGithubConfig;
         private readonly ILogger<DnsClient> logger;
 
@@ -51,10 +52,12 @@ namespace FastGithub.DomainResolve
         /// <param name="logger"></param>
         public DnsClient(
             DnscryptProxy dnscryptProxy,
+            DohClient dohClient,
             FastGithubConfig fastGithubConfig,
             ILogger<DnsClient> logger)
         {
             this.dnscryptProxy = dnscryptProxy;
+            this.dohClient = dohClient;
             this.fastGithubConfig = fastGithubConfig;
             this.logger = logger;
         }
@@ -69,6 +72,29 @@ namespace FastGithub.DomainResolve
         public async IAsyncEnumerable<IPAddress> ResolveAsync(DnsEndPoint endPoint, bool fastSort, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             var hashSet = new HashSet<IPAddress>();
+
+            // DoH 优先（DnsMode=doh）：直连 ip 的 Cloudflare 端点，解析慢/卡死时的快路径；失败静默回退传统 dns
+            if (this.dohClient.Enabled)
+            {
+                var key = $"doh/{endPoint}";
+                var addresses = await this.dnsLookupCache.GetOrCreateAsync(key, entry =>
+                {
+                    entry.AbsoluteExpirationRelativeToNow = this.maxTimeToLive;
+                    return this.LookupDohAsync(endPoint, fastSort, cancellationToken);
+                });
+                foreach (var address in addresses)
+                {
+                    if (hashSet.Add(address) == true)
+                    {
+                        yield return address;
+                    }
+                }
+                if (hashSet.Count > 0)
+                {
+                    yield break;
+                }
+            }
+
             await foreach (var dns in this.GetDnsServersAsync(cancellationToken))
             {
                 var addresses = await this.LookupAsync(dns, endPoint, fastSort, cancellationToken);
@@ -80,6 +106,23 @@ namespace FastGithub.DomainResolve
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// DoH 解析（含 fastSort 连接排序）
+        /// </summary>
+        private async Task<IList<IPAddress>> LookupDohAsync(DnsEndPoint endPoint, bool fastSort, CancellationToken cancellationToken)
+        {
+            var addresses = await this.dohClient.ResolveAsync(endPoint.Host, cancellationToken);
+            if (addresses.Count == 0)
+            {
+                return Array.Empty<IPAddress>();
+            }
+            if (fastSort == false || endPoint.Port == 0)
+            {
+                return addresses;
+            }
+            return await OrderByConnectAnyAsync(addresses, endPoint.Port, cancellationToken);
         }
 
         /// <summary>

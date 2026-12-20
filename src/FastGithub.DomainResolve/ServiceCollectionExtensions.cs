@@ -17,6 +17,7 @@ namespace FastGithub
         public static IServiceCollection AddDomainResolve(this IServiceCollection services)
         {
             services.TryAddSingleton<DnsClient>();
+            services.TryAddSingleton<DohClient>();
             services.TryAddSingleton<DnscryptProxy>();
             services.TryAddSingleton<PersistenceService>();
             services.TryAddSingleton<IPAddressService>();

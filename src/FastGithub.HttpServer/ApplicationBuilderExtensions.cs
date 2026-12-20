@@ -10,6 +10,15 @@ namespace FastGithub
     public static class ApplicationBuilderExtensions
     {
         /// <summary>
+        /// 使用 Web 管理面板（含强制门户证书流程）
+        /// </summary>
+        public static IApplicationBuilder UsePanel(this IApplicationBuilder app)
+        {
+            var middleware = app.ApplicationServices.GetRequiredService<PanelMiddleware>();
+            return app.Use(next => context => middleware.InvokeAsync(context, next));
+        }
+
+        /// <summary>
         /// 使用http代理策略中间件
         /// </summary>
         /// <param name="app"></param> 

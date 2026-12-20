@@ -37,6 +37,16 @@ namespace FastGithub.Configuration
         public IPEndPoint[] FallbackDns { get; set; } = Array.Empty<IPEndPoint>();
 
         /// <summary>
+        /// dns 解析模式：dnscrypt（默认，内置 dnscrypt-proxy）；doh（Cloudflare DoH 优先，失败回退 dnscrypt/fallback）
+        /// </summary>
+        public string DnsMode { get; set; } = "dnscrypt";
+
+        /// <summary>
+        /// DoH 端点（直连 ip，避免域名解析死锁）
+        /// </summary>
+        public string DohEndpoint { get; set; } = "https://1.1.1.1/dns-query";
+
+        /// <summary>
         /// 代理的域名配置
         /// </summary>
         public Dictionary<string, DomainConfig> DomainConfigs { get; set; } = new();

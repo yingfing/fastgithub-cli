@@ -105,6 +105,11 @@ namespace FastGithub
         }
 
         /// <summary>
+        /// 供面板等程序内部调用：设置配置并写入 appsettings.json
+        /// </summary>
+        public static void SetKeyValue(string key, string value) => Set(new[] { "config", "set", key, value });
+
+        /// <summary>
         /// 修改配置并写入appsettings.json
         /// </summary>
         private static void Set(string[] args)

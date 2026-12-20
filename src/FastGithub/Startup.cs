@@ -133,6 +133,7 @@ namespace FastGithub
         /// <param name="app"></param>
         public static void ConfigureApp(this WebApplication app)
         {
+            app.UsePanel();
             app.UseHttpProxyPac();
             app.UseRequestLogging();
             app.UseHttpReverseProxy();
