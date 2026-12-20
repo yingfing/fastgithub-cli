@@ -42,9 +42,17 @@ namespace FastGithub.Configuration
         public string DnsMode { get; set; } = "dnscrypt";
 
         /// <summary>
-        /// DoH 端点（直连 ip，避免域名解析死锁）
+        /// DoH 端点列表（全部直连 IP，避免域名解析死锁；多节点并行查询，任一可用即可解析，无单点故障）
         /// </summary>
-        public string DohEndpoint { get; set; } = "https://1.1.1.1/dns-query";
+        public List<string> DohEndpoints { get; set; } = new()
+        {
+            "https://1.1.1.1/dns-query",        // Cloudflare 主
+            "https://1.0.0.1/dns-query",        // Cloudflare 备
+            "https://8.8.8.8/dns-query",        // Google 主
+            "https://8.8.4.4/dns-query",        // Google 备
+            "https://223.5.5.5/dns-query",      // 阿里 AliDNS
+            "https://120.53.53.53/dns-query",   // 腾讯 DNSPod
+        };
 
         /// <summary>
         /// 代理的域名配置

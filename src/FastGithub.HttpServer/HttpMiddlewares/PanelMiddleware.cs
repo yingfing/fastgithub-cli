@@ -5,6 +5,7 @@ using FastGithub.HttpServer.TcpMiddlewares;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -110,8 +111,33 @@ namespace FastGithub.HttpServer.HttpMiddlewares
         {
             using var doc = await JsonDocument.ParseAsync(context.Request.Body);
             var key = doc.RootElement.TryGetProperty("key", out var k) ? k.GetString() : null;
-            var value = doc.RootElement.TryGetProperty("value", out var v) ? v.ToString() : null;
-            if (string.IsNullOrWhiteSpace(key) || value == null || !key.StartsWith("FastGithub:"))
+            if (string.IsNullOrWhiteSpace(key) || !key.StartsWith("FastGithub:"))
+            {
+                context.Response.StatusCode = 400;
+                await context.Response.WriteAsync("无效的配置项");
+                return;
+            }
+
+            // value 可以是字符串，也可以是字符串数组（如 FastGithub:DohEndpoints 多节点列表）
+            JsonNode? valueNode;
+            if (doc.RootElement.TryGetProperty("value", out var v))
+            {
+                if (v.ValueKind == JsonValueKind.Array)
+                {
+                    var array = new JsonArray();
+                    foreach (var item in v.EnumerateArray())
+                    {
+                        var s = item.GetString();
+                        if (!string.IsNullOrWhiteSpace(s)) array.Add(s);
+                    }
+                    valueNode = array;
+                }
+                else
+                {
+                    valueNode = JsonValue.Create(v.ToString());
+                }
+            }
+            else
             {
                 context.Response.StatusCode = 400;
                 await context.Response.WriteAsync("无效的配置项");
@@ -136,7 +162,7 @@ namespace FastGithub.HttpServer.HttpMiddlewares
                     }
                     node = child;
                 }
-                node[segments[^1]] = JsonValue.Create(value);
+                node[segments[^1]] = valueNode;
                 File.WriteAllText(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
 
                 context.Response.StatusCode = 200;
@@ -158,6 +184,7 @@ namespace FastGithub.HttpServer.HttpMiddlewares
                 listen = o.ListenAddress,
                 dnsMode = o.DnsMode,
                 dnsListen = o.DnsListenAddress,
+                dohEndpoints = o.DohEndpoints ?? new List<string>(),
                 domains = this.config.GetDomainPatterns().Length,
                 upBytes = stat.TotalWrite,
                 downBytes = stat.TotalRead,

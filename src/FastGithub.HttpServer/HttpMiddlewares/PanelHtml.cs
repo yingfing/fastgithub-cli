@@ -65,6 +65,10 @@ header .sub{color:var(--dim);font-size:12px}
 .btn.ghost{background:var(--panel-2);border:1px solid var(--line);color:var(--text);font-weight:400}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .hint{color:var(--dim);font-size:12px;margin-top:8px;line-height:1.7}
+.dohitem{display:flex;align-items:center;gap:8px;font-size:13px;padding:6px 10px;margin-bottom:4px;border:1px solid var(--line);border-radius:8px;cursor:pointer;user-select:none}
+.dohitem:hover{border-color:var(--accent)}
+.dohitem input{accent-color:var(--accent)}
+.dohip{margin-left:auto;color:var(--dim);font-family:Consolas,monospace;font-size:12px}
 code{background:var(--panel-2);padding:1px 6px;border-radius:5px;font-size:12px}
 #portal{display:none}
 #portal.on{display:block}
@@ -139,14 +143,23 @@ select{background:var(--input-bg);border:1px solid var(--line);border-radius:4px
   <h2>DNS 解析</h2>
   <div class=""row"">
     <span style=""color:var(--dim);font-size:12.5px"">解析模式</span>
-    <select id=""dnsMode"">
-      <option value=""doh"">Cloudflare DoH（1.1.1.1 直连，推荐，解决解析卡死）</option>
+    <select id=""dnsMode"" onchange=""toggleDohList()"">
+      <option value=""doh"">多节点 DoH（直连 IP，推荐，解决解析卡死）</option>
       <option value=""dnscrypt"">dnscrypt-proxy（内置，默认）</option>
     </select>
     <button class=""btn sm"" onclick=""saveDns()"">保存</button>
     <span id=""saveState""></span>
   </div>
-  <div class=""hint"">DoH 直连 1.1.1.1 不依赖域名解析，解析失败自动回退内置 dnscrypt。切换后立即生效，无需重启。</div>
+  <div id=""dohList"" style=""margin-top:10px"">
+    <div style=""color:var(--dim);font-size:12.5px;margin-bottom:6px"">DoH 节点（勾选即启用，多选并行查询互为备份，无单点故障）</div>
+    <label class=""dohitem""><input type=""checkbox"" class=""dohck"" value=""https://1.1.1.1/dns-query"" checked> Cloudflare 主 <span class=""dohip"">1.1.1.1</span></label>
+    <label class=""dohitem""><input type=""checkbox"" class=""dohck"" value=""https://1.0.0.1/dns-query"" checked> Cloudflare 备 <span class=""dohip"">1.0.0.1</span></label>
+    <label class=""dohitem""><input type=""checkbox"" class=""dohck"" value=""https://8.8.8.8/dns-query"" checked> Google 主 <span class=""dohip"">8.8.8.8</span></label>
+    <label class=""dohitem""><input type=""checkbox"" class=""dohck"" value=""https://8.8.4.4/dns-query"" checked> Google 备 <span class=""dohip"">8.8.4.4</span></label>
+    <label class=""dohitem""><input type=""checkbox"" class=""dohck"" value=""https://223.5.5.5/dns-query"" checked> 阿里 AliDNS <span class=""dohip"">223.5.5.5</span></label>
+    <label class=""dohitem""><input type=""checkbox"" class=""dohck"" value=""https://120.53.53.53/dns-query"" checked> 腾讯 DNSPod <span class=""dohip"">120.53.53.53</span></label>
+  </div>
+  <div class=""hint"">DoH 节点全部直连 IP 不依赖域名解析；所有勾选节点并行查询、结果聚合去重，任一节点存活即可解析，全部失败自动回退内置 dnscrypt。切换后立即生效，无需重启。</div>
 </div>
 </div>
 
@@ -167,8 +180,12 @@ async function loadStatus(){
     const r=await fetch('/panel/api/status');const s=await r.json();
     document.getElementById('kvPort').textContent=s.port;
     document.getElementById('kvListen').textContent=s.listen+(s.listen==='localhost'?'（仅本机）':'（局域网）');
-    document.getElementById('kvDns').textContent=s.dnsMode==='doh'?'Cloudflare DoH':'dnscrypt-proxy';
+    document.getElementById('kvDns').textContent=s.dnsMode==='doh'?'多节点 DoH':'dnscrypt-proxy';
     document.getElementById('dnsMode').value=s.dnsMode;
+    if(Array.isArray(s.dohEndpoints)&&s.dohEndpoints.length){
+      document.querySelectorAll('.dohck').forEach(c=>{c.checked=s.dohEndpoints.includes(c.value)});
+    }
+    toggleDohList();
     document.getElementById('kvDomains').textContent=s.domains;
     document.getElementById('kvFlow').textContent=fmt(s.upBytes)+' / '+fmt(s.downBytes);
     document.getElementById('statusTag').textContent='运行中';
@@ -216,9 +233,20 @@ async function saveDns(){
     const r=await fetch('/panel/api/config',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({key:'FastGithub:DnsMode',value:v})});
     if(!r.ok)throw new Error(await r.text());
+    if(v==='doh'){
+      const eps=[...document.querySelectorAll('.dohck:checked')].map(c=>c.value);
+      if(!eps.length)throw new Error('至少勾选一个 DoH 节点');
+      const r2=await fetch('/panel/api/config',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({key:'FastGithub:DohEndpoints',value:eps})});
+      if(!r2.ok)throw new Error(await r2.text());
+    }
     el.textContent='✅ 已保存并即时生效';el.className='ok';
     loadStatus();
   }catch(e){el.textContent='❌ 保存失败：'+e.message;el.className='bad'}
+}
+function toggleDohList(){
+  const show=document.getElementById('dnsMode').value==='doh';
+  document.getElementById('dohList').style.display=show?'block':'none';
 }
 </script>
 </body>
