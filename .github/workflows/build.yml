@@ -22,15 +22,34 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Windows（完整能力：透明拦截 WinDivert + 代理 + DNS）
           - rid: win-x64
             os: windows-latest
             archive: zip
+          - rid: win-x86
+            os: windows-latest
+            archive: zip
+          - rid: win-arm64
+            os: windows-latest
+            archive: zip
+          # Linux glibc（代理模式：HTTP 代理 + PAC + DoH + 面板）
           - rid: linux-x64
+            os: ubuntu-latest
+            archive: tar.gz
+          - rid: linux-arm
             os: ubuntu-latest
             archive: tar.gz
           - rid: linux-arm64
             os: ubuntu-latest
             archive: tar.gz
+          # Linux musl（Alpine/Docker；dnscrypt 无官方 musl 构建，DoH 兜底）
+          - rid: linux-musl-x64
+            os: ubuntu-latest
+            archive: tar.gz
+          - rid: linux-musl-arm64
+            os: ubuntu-latest
+            archive: tar.gz
+          # macOS（代理模式）
           - rid: osx-x64
             os: macos-latest
             archive: tar.gz

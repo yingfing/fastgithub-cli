@@ -42,9 +42,9 @@ namespace FastGithub.Configuration
         public string DnsMode { get; set; } = "dnscrypt";
 
         /// <summary>
-        /// DoH 端点列表（全部直连 IP，避免域名解析死锁；多节点并行查询，任一可用即可解析，无单点故障）
+        /// 内置 DoH 端点默认值（全部直连 IP，多节点互为冗余）
         /// </summary>
-        public List<string> DohEndpoints { get; set; } = new()
+        public static readonly string[] DefaultDohEndpoints =
         {
             "https://1.1.1.1/dns-query",        // Cloudflare 主
             "https://1.0.0.1/dns-query",        // Cloudflare 备
@@ -53,6 +53,12 @@ namespace FastGithub.Configuration
             "https://223.5.5.5/dns-query",      // 阿里 AliDNS
             "https://120.53.53.53/dns-query",   // 腾讯 DNSPod
         };
+
+        /// <summary>
+        /// DoH 端点列表（面板/配置文件可覆盖；null 或空 = 使用内置 DefaultDohEndpoints）
+        /// 注意：配置绑定默认会追加到集合，这里保持 null 由消费方合并默认，避免"默认+配置"重复
+        /// </summary>
+        public List<string>? DohEndpoints { get; set; }
 
         /// <summary>
         /// 代理的域名配置

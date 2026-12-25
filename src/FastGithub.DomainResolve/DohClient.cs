@@ -46,8 +46,11 @@ namespace FastGithub.DomainResolve
         public async Task<IList<IPAddress>> ResolveAsync(string domain, CancellationToken cancellationToken = default)
         {
             if (!this.Enabled) return Array.Empty<IPAddress>();
-            var endpoints = this.options.CurrentValue.DohEndpoints;
-            if (endpoints == null || endpoints.Count == 0) return Array.Empty<IPAddress>();
+            var configured = this.options.CurrentValue.DohEndpoints;
+            var endpoints = (configured == null || configured.Count == 0)
+                ? (IReadOnlyList<string>)FastGithubOptions.DefaultDohEndpoints
+                : (IReadOnlyList<string>)configured;
+            if (endpoints.Count == 0) return Array.Empty<IPAddress>();
 
             try
             {

@@ -83,13 +83,22 @@ namespace FastGithub
         public static void ConfigureConfiguration(this WebApplicationBuilder builder)
         {
             const string APPSETTINGS = "appsettings";
-            if (Directory.Exists(APPSETTINGS) == true)
+            if (Directory.Exists(APPSETTINGS) == false)
             {
-                foreach (var file in Directory.GetFiles(APPSETTINGS, "appsettings.*.json"))
-                {
-                    var jsonFile = Path.Combine(APPSETTINGS, Path.GetFileName(file));
-                    builder.Configuration.AddJsonFile(jsonFile, true, true);
-                }
+                Directory.CreateDirectory(APPSETTINGS);
+            }
+
+            // 面板配置文件：启动时确保存在，才能被 AddJsonFile 注册并启用 reloadOnChange 热重载
+            var panelFile = Path.Combine(APPSETTINGS, "appsettings.panel.json");
+            if (File.Exists(panelFile) == false)
+            {
+                File.WriteAllText(panelFile, $"{{\"{nameof(FastGithub)}\":{{}}}}");
+            }
+
+            foreach (var file in Directory.GetFiles(APPSETTINGS, "appsettings.*.json"))
+            {
+                var jsonFile = Path.Combine(APPSETTINGS, Path.GetFileName(file));
+                builder.Configuration.AddJsonFile(jsonFile, true, true);
             }
 
             // 命令行简写参数（--port/--dns/--log-level/--udp-port）映射为配置项，优先级高于配置文件

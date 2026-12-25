@@ -146,9 +146,16 @@ namespace FastGithub.HttpServer.HttpMiddlewares
 
             try
             {
-                var path = Path.Combine(this.hostEnvironment.ContentRootPath, "appsettings.json");
+                // 面板配置独立存放于 appsettings/appsettings.panel.json：
+                // 1. 启动时 ConfigureConfiguration 会加载 appsettings/*.json 且 reloadOnChange 开启，写入即热生效；
+                // 2. 不回写带注释的主 appsettings.json，避免注释丢失与解析冲突
+                var dir = Path.Combine(this.hostEnvironment.ContentRootPath, "appsettings");
+                Directory.CreateDirectory(dir);
+                var path = Path.Combine(dir, "appsettings.panel.json");
+
                 var root = File.Exists(path)
-                    ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? new JsonObject()
+                    ? JsonNode.Parse(File.ReadAllText(path),
+                        documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject ?? new JsonObject()
                     : new JsonObject();
 
                 var node = root;
@@ -184,7 +191,7 @@ namespace FastGithub.HttpServer.HttpMiddlewares
                 listen = o.ListenAddress,
                 dnsMode = o.DnsMode,
                 dnsListen = o.DnsListenAddress,
-                dohEndpoints = o.DohEndpoints ?? new List<string>(),
+                dohEndpoints = o.DohEndpoints is { Count: > 0 } eps ? (System.Collections.Generic.IEnumerable<string>)eps : FastGithubOptions.DefaultDohEndpoints,
                 domains = this.config.GetDomainPatterns().Length,
                 upBytes = stat.TotalWrite,
                 downBytes = stat.TotalRead,
