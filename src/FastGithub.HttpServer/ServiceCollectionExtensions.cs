@@ -39,7 +39,8 @@ namespace FastGithub
                 .AddSingleton<HttpProxyPacMiddleware>()
                 .AddSingleton<RequestLoggingMiddleware>()
                 .AddSingleton<HttpReverseProxyMiddleware>()
-                .AddSingleton<PanelMiddleware>();
+                .AddSingleton<PanelMiddleware>()
+                .AddSingleton<CaptivePortalState>();
         }
     }
 }

@@ -140,6 +140,20 @@ select{background:var(--input-bg);border:1px solid var(--line);border-radius:4px
 </div>
 
 <div class=""card"">
+  <h2>强制门户</h2>
+  <div class=""row"">
+    <span style=""color:var(--dim);font-size:12.5px"">未装证书设备的明文网页自动引导到本面板</span>
+    <select id=""captiveMode"">
+      <option value=""true"">开启（推荐）</option>
+      <option value=""false"">关闭</option>
+    </select>
+    <button class=""btn sm"" onclick=""saveCaptive()"">保存</button>
+    <span id=""captiveState""></span>
+  </div>
+  <div class=""hint"">开启后：设备配了本代理但未装证书时，访问任何 http 网页都会先跳到证书引导页；证书自检通过后按设备记忆放行（24 小时）。https 连接不会被劫持，不影响正常上网。</div>
+</div>
+
+<div class=""card"">
   <h2>DNS 解析</h2>
   <div class=""row"">
     <span style=""color:var(--dim);font-size:12.5px"">解析模式</span>
@@ -182,6 +196,7 @@ async function loadStatus(){
     document.getElementById('kvListen').textContent=s.listen+(s.listen==='localhost'?'（仅本机）':'（局域网）');
     document.getElementById('kvDns').textContent=s.dnsMode==='doh'?'多节点 DoH':'dnscrypt-proxy';
     document.getElementById('dnsMode').value=s.dnsMode;
+    document.getElementById('captiveMode').value=String(s.captivePortal!==false);
     if(Array.isArray(s.dohEndpoints)&&s.dohEndpoints.length){
       document.querySelectorAll('.dohck').forEach(c=>{c.checked=s.dohEndpoints.includes(c.value)});
     }
@@ -217,6 +232,8 @@ function enterPanel(ok){
   document.getElementById('main').style.display=ok?'block':'none';
   document.getElementById('portal').classList.toggle('on', !ok);
   document.getElementById('kvCert').innerHTML=ok?'<span class=""dot g""></span>已受信任':'<span class=""dot r""></span>未受信任';
+  // 上报自检结果：服务端按客户端 IP 记忆，决定是否继续强制门户引导
+  fetch('/panel/api/cert-'+(ok?'ok':'fail'),{method:'POST'}).catch(()=>{});
   if(ok)loadStatus();
 }
 // 页面加载：若此前检测通过则直接进面板，否则走门户检测
@@ -247,6 +264,18 @@ async function saveDns(){
 function toggleDohList(){
   const show=document.getElementById('dnsMode').value==='doh';
   document.getElementById('dohList').style.display=show?'block':'none';
+}
+async function saveCaptive(){
+  const v=document.getElementById('captiveMode').value;
+  const el=document.getElementById('captiveState');
+  el.textContent='保存中…';el.className='';
+  try{
+    const r=await fetch('/panel/api/config',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({key:'FastGithub:CaptivePortal',value:v})});
+    if(!r.ok)throw new Error(await r.text());
+    el.textContent='✅ 已保存并即时生效';el.className='ok';
+    loadStatus();
+  }catch(e){el.textContent='❌ 保存失败：'+e.message;el.className='bad'}
 }
 </script>
 </body>

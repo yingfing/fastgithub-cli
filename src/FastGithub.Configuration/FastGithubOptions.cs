@@ -61,6 +61,11 @@ namespace FastGithub.Configuration
         public List<string>? DohEndpoints { get; set; }
 
         /// <summary>
+        /// 强制门户：明文 http 请求在客户端未安装证书时全部引导到面板（自检通过后按客户端记忆放行 24h）
+        /// </summary>
+        public bool CaptivePortal { get; set; } = true;
+
+        /// <summary>
         /// 代理的域名配置
         /// </summary>
         public Dictionary<string, DomainConfig> DomainConfigs { get; set; } = new();

@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Connections;
+using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http;
 using System;
@@ -17,6 +18,12 @@ namespace FastGithub.HttpServer.TcpMiddlewares
         private readonly HttpParser<HttpRequestHandler> httpParser = new();
         private readonly byte[] http200 = Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\n\r\n");
         private readonly byte[] http400 = Encoding.ASCII.GetBytes("HTTP/1.1 400 Bad Request\r\n\r\n");
+        private readonly ILogger<HttpProxyMiddleware> logger;
+
+        public HttpProxyMiddleware(ILogger<HttpProxyMiddleware> logger)
+        {
+            this.logger = logger;
+        }
 
         /// <summary>
         /// 执行中间件
@@ -67,8 +74,9 @@ namespace FastGithub.HttpServer.TcpMiddlewares
                         break;
                     }
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
+                    this.logger.LogError($"[Proxy] pipeline 异常：{ex}");
                     await output.WriteAsync(this.http400, context.ConnectionClosed);
                     break;
                 }

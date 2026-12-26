@@ -129,7 +129,15 @@ namespace FastGithub.HttpServer.Certs
             }
             else
             {
-                builder.AddDnsName(name);
+                // 机器名/域名可能含 IDN 不接受的字符（下划线、中文等），
+                // 抛异常会导致整个证书签发失败、TLS 握手全线崩溃，这里跳过非法名字
+                try
+                {
+                    builder.AddDnsName(name);
+                }
+                catch (ArgumentException)
+                {
+                }
             }
         }
 

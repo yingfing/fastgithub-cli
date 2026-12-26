@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using System;
 using System.Collections.Generic;
+using System.Net;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -31,25 +32,44 @@ namespace FastGithub.HttpServer.HttpMiddlewares
             FastGithubConfig config,
             IOptionsMonitor<FastGithubOptions> options,
             IFlowAnalyzer flowAnalyzer,
-            IHostEnvironment hostEnvironment)
+            IHostEnvironment hostEnvironment,
+            CaptivePortalState captivePortalState)
         {
             this.certService = certService;
             this.config = config;
             this.options = options;
             this.flowAnalyzer = flowAnalyzer;
             this.hostEnvironment = hostEnvironment;
+            this.captivePortalState = captivePortalState;
         }
 
         public async Task InvokeAsync(HttpContext context, RequestDelegate next)
         {
             var path = context.Request.Path.Value?.ToLowerInvariant() ?? "/";
 
-            // 代理/反代请求（CONNECT 或其它协议）原样放行
+            // 代理/反代请求（CONNECT 或其它协议）
             var proxyFeature = context.Features.Get<IHttpProxyFeature>();
             if (proxyFeature != null && proxyFeature.ProxyProtocol != ProxyProtocol.None)
             {
-                await next(context);
-                return;
+                var mitmHttps = context.Request.IsHttps;
+
+                // 强制门户：Kestrel 已 TLS 终结的 https 请求（代理 MITM / 透明反代），
+                // 目标非加速清单域名且客户端未通过证书自检时，引导到面板安装证书
+                if (mitmHttps
+                    && path.StartsWith("/panel") == false
+                    && this.captivePortalState.ShouldIntercept(this.options.CurrentValue, this.config, context.Request.Host.Host, context.Connection.RemoteIpAddress ?? IPAddress.Loopback))
+                {
+                    context.Response.StatusCode = 302;
+                    context.Response.Headers.Location = $"/panel?from={Uri.EscapeDataString($"{context.Request.Scheme}://{context.Request.Host}{context.Request.Path}{context.Request.QueryString}")}";
+                    return;
+                }
+
+                // MITM origin 上的面板自身请求（/panel*）落穿到下方 switch 处理
+                if (mitmHttps == false || path.StartsWith("/panel") == false)
+                {
+                    await next(context);
+                    return;
+                }
             }
 
             switch (path)
@@ -74,6 +94,26 @@ namespace FastGithub.HttpServer.HttpMiddlewares
                     await context.Response.WriteAsync(this.GetStatus(context));
                     return;
 
+                case "/panel/api/cert-ok":
+                    if (string.Equals(context.Request.Method, "POST"))
+                    {
+                        this.captivePortalState.MarkOk(context.Connection.RemoteIpAddress ?? IPAddress.Loopback);
+                        context.Response.StatusCode = 200;
+                        await context.Response.WriteAsync("ok");
+                        return;
+                    }
+                    break;
+
+                case "/panel/api/cert-fail":
+                    if (string.Equals(context.Request.Method, "POST"))
+                    {
+                        this.captivePortalState.MarkFail(context.Connection.RemoteIpAddress ?? IPAddress.Loopback);
+                        context.Response.StatusCode = 200;
+                        await context.Response.WriteAsync("ok");
+                        return;
+                    }
+                    break;
+
                 case "/panel/api/config":
                     if (string.Equals(context.Request.Method, "POST"))
                     {
@@ -88,6 +128,11 @@ namespace FastGithub.HttpServer.HttpMiddlewares
                     return;
             }
         }
+
+        /// <summary>
+        /// 强制门户状态（与 TunnelMiddleware 共享）
+        /// </summary>
+        private readonly CaptivePortalState captivePortalState;
 
         private async Task ServeCert(HttpContext context)
         {
@@ -191,6 +236,7 @@ namespace FastGithub.HttpServer.HttpMiddlewares
                 listen = o.ListenAddress,
                 dnsMode = o.DnsMode,
                 dnsListen = o.DnsListenAddress,
+                captivePortal = o.CaptivePortal,
                 dohEndpoints = o.DohEndpoints is { Count: > 0 } eps ? (System.Collections.Generic.IEnumerable<string>)eps : FastGithubOptions.DefaultDohEndpoints,
                 domains = this.config.GetDomainPatterns().Length,
                 upBytes = stat.TotalWrite,
