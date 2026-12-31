@@ -154,6 +154,21 @@ select{background:var(--input-bg);border:1px solid var(--line);border-radius:4px
 </div>
 
 <div class=""card"">
+  <h2>智能优选</h2>
+  <div class=""kv""><span>动态纳入的域名</span><span><b id=""kvAuto"">—</b></span></div>
+  <div class=""row"">
+    <span style=""color:var(--dim);font-size:12.5px"">无法访问的网站自动纳入优选转发</span>
+    <select id=""autoMode"">
+      <option value=""true"">开启</option>
+      <option value=""false"">关闭</option>
+    </select>
+    <button class=""btn sm"" onclick=""saveAuto()"">保存</button>
+    <span id=""autoState""></span>
+  </div>
+  <div class=""hint"">网站超时/连接重置等无法访问时，自动将其纳入优选通道（走 DoH 解析 + IP 测速直连）。动态域名上限默认 10 个，连续 3 次失败的域名移除并拉黑 24 小时，防止流量爆炸。关闭后维持原行为。</div>
+</div>
+
+<div class=""card"">
   <h2>DNS 解析</h2>
   <div class=""row"">
     <span style=""color:var(--dim);font-size:12.5px"">解析模式</span>
@@ -197,6 +212,8 @@ async function loadStatus(){
     document.getElementById('kvDns').textContent=s.dnsMode==='doh'?'多节点 DoH':'dnscrypt-proxy';
     document.getElementById('dnsMode').value=s.dnsMode;
     document.getElementById('captiveMode').value=String(s.captivePortal!==false);
+    document.getElementById('autoMode').value=String(s.autoFallback!==false);
+    document.getElementById('kvAuto').textContent=s.autoFallbackCount+' / '+s.autoFallbackMax;
     if(Array.isArray(s.dohEndpoints)&&s.dohEndpoints.length){
       document.querySelectorAll('.dohck').forEach(c=>{c.checked=s.dohEndpoints.includes(c.value)});
     }
@@ -272,6 +289,18 @@ async function saveCaptive(){
   try{
     const r=await fetch('/panel/api/config',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({key:'FastGithub:CaptivePortal',value:v})});
+    if(!r.ok)throw new Error(await r.text());
+    el.textContent='✅ 已保存并即时生效';el.className='ok';
+    loadStatus();
+  }catch(e){el.textContent='❌ 保存失败：'+e.message;el.className='bad'}
+}
+async function saveAuto(){
+  const v=document.getElementById('autoMode').value;
+  const el=document.getElementById('autoState');
+  el.textContent='保存中…';el.className='';
+  try{
+    const r=await fetch('/panel/api/config',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({key:'FastGithub:AutoFallback',value:v})});
     if(!r.ok)throw new Error(await r.text());
     el.textContent='✅ 已保存并即时生效';el.className='ok';
     loadStatus();

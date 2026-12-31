@@ -66,6 +66,16 @@ namespace FastGithub.Configuration
         public bool CaptivePortal { get; set; } = true;
 
         /// <summary>
+        /// 智能优选：非清单域名无法访问（超时/重置等）时自动纳入优选转发，关闭后维持原行为（404）
+        /// </summary>
+        public bool AutoFallback { get; set; } = true;
+
+        /// <summary>
+        /// 智能优选的动态域名上限，防止无限探测消耗流量
+        /// </summary>
+        public int AutoFallbackMaxDomains { get; set; } = 10;
+
+        /// <summary>
         /// 代理的域名配置
         /// </summary>
         public Dictionary<string, DomainConfig> DomainConfigs { get; set; } = new();

@@ -44,6 +44,17 @@ namespace FastGithub.DomainResolve
 
         private record LookupResult(IList<IPAddress> Addresses, TimeSpan TimeToLive);
 
+        // 智能优选：域名转发失败后的强制重新解析（代数递增使旧缓存失效）
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> lookupGenerations = new();
+
+        /// <summary>
+        /// 使指定域名的解析缓存失效，下次解析将重新查询并测速（连接失败后的自动重新优选）
+        /// </summary>
+        public void InvalidateDomain(string domain)
+        {
+            this.lookupGenerations.AddOrUpdate(domain, 1, (_, c) => c + 1);
+        }
+
         /// <summary>
         /// DNS客户端
         /// </summary>
@@ -76,7 +87,7 @@ namespace FastGithub.DomainResolve
             // DoH 优先（DnsMode=doh）：直连 ip 的 Cloudflare 端点，解析慢/卡死时的快路径；失败静默回退传统 dns
             if (this.dohClient.Enabled)
             {
-                var key = $"doh/{endPoint}";
+                var key = $"doh/{endPoint}@{this.lookupGenerations.GetValueOrDefault(endPoint.Host, 0)}";
                 var addresses = await this.dnsLookupCache.GetOrCreateAsync(key, entry =>
                 {
                     entry.AbsoluteExpirationRelativeToNow = this.maxTimeToLive;

@@ -99,5 +99,13 @@ namespace FastGithub.DomainResolve
                 }
             }
         }
+
+        /// <summary>
+        /// 使指定域名的解析缓存失效
+        /// </summary>
+        public void InvalidateDomain(string domain)
+        {
+            this.dnsClient.InvalidateDomain(domain);
+        }
     }
 }

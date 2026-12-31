@@ -45,15 +45,36 @@ namespace FastGithub.HttpServer.HttpMiddlewares
             var host = context.Request.Host;
             if (TryGetDomainConfig(host, out var domainConfig) == false)
             {
-                await next(context);
+                // 智能优选：域名无法通过清单匹配（无法访问的网站），自动纳入优选转发（受开关/上限/黑名单约束）
+                if (this.fastGithubConfig.TryAddDynamicDomain(host.Host))
+                {
+                    this.logger.LogInformation($"[AutoFallback] {host.Host} 无法通过清单访问，已自动纳入优选（{this.fastGithubConfig.DynamicDomainCount}/{this.fastGithubConfig.TryGetMaxDomains()}）");
+                    if (this.fastGithubConfig.TryGetDomainConfig(host.Host, out domainConfig) == false)
+                    {
+                        await next(context);
+                        return;
+                    }
+                }
+                else
+                {
+                    await next(context);
+                    return;
+                }
             }
-            else if (domainConfig.Response == null)
+
+            if (domainConfig.Response == null)
             {
                 var scheme = context.Request.Scheme;
                 var destinationPrefix = GetDestinationPrefix(scheme, host, domainConfig.Destination);
                 var httpClient = httpClientFactory.CreateHttpClient(host.Host, domainConfig);
                 var error = await httpForwarder.SendAsync(context, destinationPrefix, httpClient, ForwarderRequestConfig.Empty, HttpTransformer.Empty);
                 await HandleErrorAsync(context, error);
+
+                // 智能优选失败上报：动态域名连续失败会被移除并拉黑，防止反复探测
+                if (error != ForwarderError.None)
+                {
+                    this.fastGithubConfig.ReportDynamicFailure(host.Host);
+                }
             }
             else
             {

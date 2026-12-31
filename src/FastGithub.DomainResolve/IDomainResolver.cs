@@ -24,5 +24,11 @@ namespace FastGithub.DomainResolve
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
         Task TestSpeedAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// 使指定域名的解析缓存失效（连接失败后的自动重新优选）
+        /// </summary>
+        /// <param name="domain">域名</param>
+        void InvalidateDomain(string domain);
     }
 }
