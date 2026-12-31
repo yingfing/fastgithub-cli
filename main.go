@@ -1,17 +1,14 @@
-// gofastgithub —— fastgithub 的 Go 低内存复刻版，面向玩客云等 arm32 设备
-// 完整复刻：本地 HTTPS 反代(MITM) + 自签 CA 动态签发 + IP 优选直连 + 本地 DNS + 透明反代
-// 单配置文件 + CLI；目标运行内存 < 40MB
+// gofastgithub —— fastgithub 的 Go 低内存复刻版，全平台单文件
+// 完整复刻：本地 HTTPS 反代(MITM) + 自签 CA 动态签发 + IP 优选直连 + 本地 DNS + 透明反代(Linux)
+// + Web 管理面板 + PAC + 强制门户 + 智能优选；目标运行内存 < 10MB
 package main
 
 import (
 	"flag"
 	"fmt"
 	"log"
-	"net"
-	"net/http"
 	"os"
 	"path/filepath"
-	"time"
 )
 
 var version = "dev"
@@ -56,31 +53,31 @@ func main() {
 	pool.StartRefreshLoop()
 	log.Printf("IP 优选池就绪（持久化 %s）", cfg.PoolFile)
 
-	up, err := NewUpstream(cfg, pool, cfg.CAFile)
+	fallback := NewAutoFallback(cfg, pool, *flagCfg)
+
+	up, err := NewUpstream(cfg, pool, fallback)
 	if err != nil {
 		log.Fatalf("上游初始化失败: %v", err)
 	}
 
+	// 面板（证书/PAC/状态/配置热更/门户自检）
+	ca, _ := LoadOrGenCA(cfg)
+	panel := NewPanelServer(cfg, *flagCfg, pool, ca, up.portal, fallback)
+	if err := panel.Start(); err != nil {
+		log.Fatalf("面板启动失败: %v", err)
+	}
+
 	// 启动各监听（端口为 0 时跳过）
 	if cfg.Listen.Proxy > 0 {
-		addr := net.JoinHostPort("0.0.0.0", itoa(cfg.Listen.Proxy))
-		log.Printf("[proxy] HTTP/CONNECT 正代监听 %s（浏览器代理指向此端口）", addr)
-		go http.ListenAndServe(addr, http.HandlerFunc(up.ServeProxy))
-	}
-	if cfg.Listen.HTTPS > 0 {
+		addr := fmt.Sprintf("0.0.0.0:%d", cfg.Listen.Proxy)
+		log.Printf("[proxy] HTTP/CONNECT MITM 正代监听 %s（浏览器代理/PAC 指向此端口）", addr)
 		go func() {
-			if err := up.ServeTransparent(true); err != nil {
-				log.Fatalf("透明 HTTPS: %v", err)
+			if err := httpListenAndServe(addr, up); err != nil {
+				log.Fatalf("代理监听失败: %v", err)
 			}
 		}()
 	}
-	if cfg.Listen.HTTP > 0 {
-		go func() {
-			if err := up.ServeTransparent(false); err != nil {
-				log.Fatalf("透明 HTTP: %v", err)
-			}
-		}()
-	}
+	StartTransparent(cfg, up) // Linux 透明反代；其它平台自动跳过并提示
 	if cfg.Listen.DNS > 0 {
 		if err := StartDNS(cfg, pool); err != nil {
 			log.Fatalf("DNS 启动失败: %v", err)
@@ -91,9 +88,9 @@ func main() {
 	select {} // 常驻
 }
 
-func itoa(n int) string { return fmt.Sprintf("%d", n) }
-
-func deadline(sec int64) time.Time { return time.Now().Add(time.Duration(sec) * time.Second) }
+func httpListenAndServe(addr string, up *Upstream) error {
+	return httpServe(addr, up)
+}
 
 func mustDir(path string) string {
 	dir := filepath.Dir(path)
@@ -110,7 +107,7 @@ func installCA() {
 	fmt.Println("CA 证书:", cfg.CAFile)
 	fmt.Println("安装（Debian/Ubuntu/OpenWrt 类）:")
 	fmt.Printf("  cp %s /usr/local/share/ca-certificates/gofastgithub.crt && update-ca-certificates\n", cfg.CAFile)
-	fmt.Println("客户端也可手动导入该 crt 文件")
+	fmt.Println("客户端也可手动导入该 crt 文件，或访问管理面板 /panel 在线下载")
 }
 
 // testDomains 对所有加速域名做一轮 DoH + 测速，打印结果（类似 cli 的诊断能力）

@@ -2,7 +2,7 @@ name: Build & Release
 
 on:
   push:
-    branches: [go-port]
+    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 
@@ -20,6 +20,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - goos: windows
+            goarch: amd64
+            archive: zip
+          - goos: windows
+            goarch: arm64
+            archive: zip
+          - goos: windows
+            goarch: 386
+            archive: zip
+          - goos: linux
+            goarch: amd64
+            archive: tar.gz
           - goos: linux
             goarch: arm
             goarm: 7          # 玩客云 armv7
@@ -29,6 +41,17 @@ jobs:
             archive: tar.gz
           - goos: linux
             goarch: amd64
+            musl: musl        # Alpine/musl 静态版
+            archive: tar.gz
+          - goos: linux
+            goarch: arm64
+            musl: musl
+            archive: tar.gz
+          - goos: darwin
+            goarch: amd64
+            archive: tar.gz
+          - goos: darwin
+            goarch: arm64
             archive: tar.gz
 
     steps:
@@ -48,23 +71,36 @@ jobs:
           LDFLAGS="-s -w -X main.version=${VERSION}"
           # GOARM 仅对 arm 架构有效（合法值只有 5/6/7），其余架构不设
           if [ -n "${{ matrix.goarm }}" ]; then export GOARM="${{ matrix.goarm }}"; fi
-          GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
-            go build -trimpath -ldflags="$LDFLAGS" \
-            -o "dist/gofastgithub_${{ matrix.goos }}-${{ matrix.goarch }}" .
-          chmod +x dist/gofastgithub_*
+          NAME="gofastgithub_${{ matrix.goos }}-${{ matrix.goarch }}"
+          if [ -n "${{ matrix.musl }}" ]; then NAME="${NAME}-musl"; fi
+          OUT="gofastgithub"
+          if [ "${{ matrix.goos }}" = "windows" ]; then OUT="gofastgithub.exe"; fi
+          GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} CGO_ENABLED=0 \
+            go build -trimpath -ldflags="$LDFLAGS" -o "dist/$OUT" .
+          chmod +x dist/gofastgithub*
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
 
-      - name: Package
+      - name: Package (tar.gz)
+        if: matrix.archive == 'tar.gz'
         shell: bash
         run: |
           cp README.md config.yaml dist/
           cp -r scripts dist/
-          tar -czf "gofastgithub_${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz" -C dist .
+          tar -czf "${NAME}.tar.gz" -C dist .
+
+      - name: Package (zip)
+        if: matrix.archive == 'zip'
+        shell: bash
+        run: |
+          cp README.md config.yaml dist/
+          cp -r scripts dist/
+          cd dist && zip -rq "../${NAME}.zip" . && cd ..
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: gofastgithub_${{ matrix.goos }}-${{ matrix.goarch }}
-          path: gofastgithub_*.tar.gz
+          name: ${{ env.NAME }}
+          path: gofastgithub_*.${{ matrix.archive }}
           if-no-files-found: error
 
   release:
@@ -81,5 +117,7 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/*.tar.gz
+          files: |
+            artifacts/*.tar.gz
+            artifacts/*.zip
           generate_release_notes: true

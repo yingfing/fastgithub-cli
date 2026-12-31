@@ -2,9 +2,10 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
+
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -16,11 +17,10 @@ import (
 // DoH 解析（Google→Cloudflare→阿里云，记住可用源）→ TCP 测速 → 排序取 top N
 // → 本地持久化 → 失败 IP 拉黑 → 周期刷新
 type IPPool struct {
-	mu        sync.Mutex
-	cfg       *Config
-	pool      map[string][]IPEntry // host → 按延迟排序的 IP
-	banned    map[string]time.Time // ip → 拉黑到期时间
-	goodDoH   int                  // 记住可用的 DoH 源下标，下次优先
+	mu     sync.Mutex
+	cfg    *Config
+	pool   map[string][]IPEntry // host → 按延迟排序的 IP
+	banned map[string]time.Time // ip → 拉黑到期时间
 }
 
 type IPEntry struct {
@@ -29,57 +29,62 @@ type IPEntry struct {
 }
 
 func NewIPPool(cfg *Config) *IPPool {
-	p := &IPPool{cfg: cfg, pool: map[string][]IPEntry{}, banned: map[string]time.Time{}, goodDoH: -1}
+	p := &IPPool{cfg: cfg, pool: map[string][]IPEntry{}, banned: map[string]time.Time{}}
 	p.load()
 	return p
 }
 
-// DoH 解析：按配置链顺序尝试，首个成功者胜出并记住
+// DoH 解析：全部直连 IP 端点并行查询（3s 超时），结果聚合去重。
+// 任一节点存活即可出结果，全部失败返回空（调用方回退系统解析）。
 func (p *IPPool) resolveDoH(host string) []string {
-	p.mu.Lock()
-	order := []int{}
-	if p.goodDoH >= 0 && p.goodDoH < len(p.cfg.DoH) {
-		order = append(order, p.goodDoH)
+	endpoints := p.cfg.DoH
+	if len(endpoints) == 0 {
+		return nil
 	}
-	for i := range p.cfg.DoH {
-		if len(order) == 0 || order[0] != i {
-			order = append(order, i)
-		}
+	type result struct{ ips []string }
+	ch := make(chan result, len(endpoints))
+	cli := &http.Client{Timeout: 3 * time.Second}
+	for _, ep := range endpoints {
+		go func(ep string) {
+			url := ep + "?name=" + url.QueryEscape(host) + "&type=A"
+			resp, err := cli.Get(url)
+			if err != nil {
+				ch <- result{}
+				return
+			}
+			var body struct {
+				Answer []struct {
+					Type int    `json:"type"`
+					Data string `json:"data"`
+				} `json:"Answer"`
+			}
+			err = json.NewDecoder(resp.Body).Decode(&body)
+			resp.Body.Close()
+			if err != nil {
+				ch <- result{}
+				return
+			}
+			ips := []string{}
+			for _, a := range body.Answer {
+				if a.Type == 1 && net.ParseIP(a.Data) != nil {
+					ips = append(ips, a.Data)
+				}
+			}
+			ch <- result{ips}
+		}(ep)
 	}
-	p.mu.Unlock()
-
-	cli := &http.Client{Timeout: 5 * time.Second}
-	for _, idx := range order {
-		url := fmt.Sprintf(p.cfg.DoH[idx], host)
-		resp, err := cli.Get(url)
-		if err != nil {
-			continue
-		}
-		var body struct {
-			Answer []struct {
-				Type int    `json:"type"`
-				Data string `json:"data"`
-			} `json:"Answer"`
-		}
-		err = json.NewDecoder(resp.Body).Decode(&body)
-		resp.Body.Close()
-		if err != nil {
-			continue
-		}
-		ips := []string{}
-		for _, a := range body.Answer {
-			if a.Type == 1 && net.ParseIP(a.Data) != nil {
-				ips = append(ips, a.Data)
+	seen := map[string]bool{}
+	ips := []string{}
+	for range endpoints {
+		r := <-ch
+		for _, ip := range r.ips {
+			if !seen[ip] {
+				seen[ip] = true
+				ips = append(ips, ip)
 			}
 		}
-		if len(ips) > 0 {
-			p.mu.Lock()
-			p.goodDoH = idx
-			p.mu.Unlock()
-			return ips
-		}
 	}
-	return nil
+	return ips
 }
 
 // probe 对单个 IP 做 TCP connect 测速
