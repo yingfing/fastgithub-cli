@@ -2,7 +2,7 @@ name: Build & Release
 
 on:
   push:
-    branches: [main]
+    branches: [go-port]
     tags: ['v*']
   workflow_dispatch:
 
@@ -10,93 +10,61 @@ permissions:
   contents: write
 
 env:
-  DOTNET_NOLOGO: true
-  DOTNET_CLI_TELEMETRY_OPTOUT: true
-  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  GOFLAGS: -mod=readonly
 
 jobs:
   build:
-    name: publish ${{ matrix.rid }}
-    runs-on: ${{ matrix.os }}
+    name: build ${{ matrix.goos }}-${{ matrix.goarch }}
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Windows（完整能力：透明拦截 WinDivert + 代理 + DNS）
-          - rid: win-x64
-            os: windows-latest
-            archive: zip
-          - rid: win-x86
-            os: windows-latest
-            archive: zip
-          - rid: win-arm64
-            os: windows-latest
-            archive: zip
-          # Linux glibc（代理模式：HTTP 代理 + PAC + DoH + 面板）
-          - rid: linux-x64
-            os: ubuntu-latest
+          - goos: linux
+            goarch: arm
+            goarm: 7          # 玩客云 armv7
             archive: tar.gz
-          - rid: linux-arm
-            os: ubuntu-latest
+          - goos: linux
+            goarch: arm64
             archive: tar.gz
-          - rid: linux-arm64
-            os: ubuntu-latest
-            archive: tar.gz
-          # Linux musl（Alpine/Docker；dnscrypt 无官方 musl 构建，DoH 兜底）
-          - rid: linux-musl-x64
-            os: ubuntu-latest
-            archive: tar.gz
-          - rid: linux-musl-arm64
-            os: ubuntu-latest
-            archive: tar.gz
-          # macOS（代理模式）
-          - rid: osx-x64
-            os: macos-latest
-            archive: tar.gz
-          - rid: osx-arm64
-            os: macos-latest
+          - goos: linux
+            goarch: amd64
             archive: tar.gz
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+      - name: Setup Go
+        uses: actions/setup-go@v5
         with:
-          dotnet-version: '8.0.x'
+          go-version: '1.21'
 
-      - name: Publish
+      - name: Build
+        shell: bash
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist
+          LDFLAGS="-s -w -X main.version=${VERSION}"
+          # GOARM 仅对 arm 架构有效（合法值只有 5/6/7），其余架构不设
+          if [ -n "${{ matrix.goarm }}" ]; then export GOARM="${{ matrix.goarm }}"; fi
+          GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
+            go build -trimpath -ldflags="$LDFLAGS" \
+            -o "dist/gofastgithub_${{ matrix.goos }}-${{ matrix.goarch }}" .
+          chmod +x dist/gofastgithub_*
+
+      - name: Package
         shell: bash
         run: |
-          dotnet publish src/FastGithub/FastGithub.csproj \
-            -c Release \
-            -r ${{ matrix.rid }} \
-            --self-contained true \
-            -p:PublishSingleFile=true \
-            -p:PublishTrimmed=true \
-            -p:DebugType=none \
-            -p:DebugSymbols=false \
-            -o "publish/${{ matrix.rid }}"
-
-      - name: Package (zip)
-        if: matrix.archive == 'zip'
-        shell: bash
-        run: |
-          cd publish
-          powershell -Command "Compress-Archive -Path '${{ matrix.rid }}' -DestinationPath 'fastgithub_${{ matrix.rid }}.zip' -Force"
-
-      - name: Package (tar.gz)
-        if: matrix.archive == 'tar.gz'
-        shell: bash
-        run: |
-          cd publish
-          tar -czf "fastgithub_${{ matrix.rid }}.tar.gz" "${{ matrix.rid }}"
+          cp README.md config.yaml dist/
+          cp -r scripts dist/
+          tar -czf "gofastgithub_${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz" -C dist .
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fastgithub_${{ matrix.rid }}
-          path: publish/fastgithub_${{ matrix.rid }}.${{ matrix.archive }}
+          name: gofastgithub_${{ matrix.goos }}-${{ matrix.goarch }}
+          path: gofastgithub_*.tar.gz
           if-no-files-found: error
 
   release:
@@ -110,13 +78,8 @@ jobs:
           path: artifacts
           merge-multiple: true
 
-      - name: List artifacts
-        run: ls -laR artifacts
-
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/*
+          files: artifacts/*.tar.gz
           generate_release_notes: true
-          draft: false
-          prerelease: false

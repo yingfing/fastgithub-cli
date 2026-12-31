@@ -1,0 +1,33 @@
+# gofastgithub 配置（/etc/gofastgithub.yaml）
+# 全部有默认值，此文件可按需覆盖任意一项
+
+listen:
+  proxy: 8118     # HTTP/CONNECT 正代端口（浏览器/程序代理指向 127.0.0.1:8118）
+  https: 8443     # 透明反代 443 目标端口（iptables 重定向用，0=关闭）
+  http: 8280      # 透明反代 80 目标端口（0=关闭）
+  dns: 53         # 本地 DNS 端口（加速域名回优选 IP，0=关闭）
+
+# 加速域名（后缀匹配）
+domains:
+  - github.com
+  - githubusercontent.com
+  - githubassets.com
+  - github.io
+  - gitlab.com
+
+# DoH 解析链：按序尝试，首个成功者被记住（仅 github 类域名走此链）
+doh:
+  - "https://dns.google/resolve?name=%s&type=A"           # 8.8.8.8/8.8.4.4
+  - "https://cloudflare-dns.com/dns-query?name=%s&type=A" # 1.1.1.1
+  - "https://dns.alidns.com/resolve?name=%s&type=A"       # 阿里云兜底
+
+upstream_dns: "223.5.5.5:53"   # 非 github 域名的 DNS 上游
+
+probe:
+  timeout_ms: 3000   # 单次 TCP 测速超时
+  keep_top: 4        # 每域名保留最快的 N 个 IP
+
+poolfile: "/var/lib/gofastgithub/ippool.json"   # 优选池持久化（重启不丢）
+ca_file: "/var/lib/gofastgithub/ca.crt"         # 自签 CA（首次运行自动生成）
+ca_key_file: "/var/lib/gofastgithub/ca.key"
+refresh_min: 360                                # 优选池刷新周期（分钟）

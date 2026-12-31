@@ -1,0 +1,31 @@
+#!/bin/sh
+# SysV init 脚本（玩客云老固件无 systemd 时用）
+# 安装: cp scripts/gofastgithub.initd /etc/init.d/gofastgithub && chmod +x /etc/init.d/gofastgithub
+# 开机自启: ln -s /etc/init.d/gofastgithub /etc/rc2.d/S99gofastgithub
+DAEMON=/usr/local/bin/gofastgithub
+PIDFILE=/var/run/gofastgithub.pid
+
+case "$1" in
+start)
+    if [ -f $PIDFILE ] && kill -0 $(cat $PIDFILE) 2>/dev/null; then
+        echo "gofastgithub 已在运行"
+        exit 0
+    fi
+    $DAEMON -c /etc/gofastgithub.yaml >/var/log/gofastgithub.log 2>&1 &
+    echo $! > $PIDFILE
+    echo "gofastgithub 已启动（日志 /var/log/gofastgithub.log）"
+    ;;
+stop)
+    [ -f $PIDFILE ] && kill $(cat $PIDFILE) && rm -f $PIDFILE
+    echo "gofastgithub 已停止"
+    ;;
+status)
+    if [ -f $PIDFILE ] && kill -0 $(cat $PIDFILE) 2>/dev/null; then
+        echo "运行中 (pid $(cat $PIDFILE))"
+    else
+        echo "未运行"
+    fi
+    ;;
+restart) $0 stop; sleep 1; $0 start ;;
+*) echo "用法: $0 {start|stop|status|restart}"; exit 1 ;;
+esac
