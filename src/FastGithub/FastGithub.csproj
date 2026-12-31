@@ -6,7 +6,17 @@
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 		<ApplicationManifest>app.manifest</ApplicationManifest>
 		<EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+		<!-- 单机工具场景：Workstation GC 显著降低内存占用（Server GC 为吞吐而生，对代理工具是浪费） -->
+		<ServerGarbageCollection>false</ServerGarbageCollection>
+		<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+		<!-- 不依赖 ICU（musl/裁剪系统友好，也省内存与体积） -->
+		<InvariantGlobalization>true</InvariantGlobalization>
 	</PropertyGroup>
+
+	<ItemGroup>
+		<!-- 托管堆硬上限 64MB：GC 在接近上限时更积极回收，防止内存无限增长 -->
+		<RuntimeHostConfigurationOption Include="System.GC.HeapHardLimit" Value="0x4000000" />
+	</ItemGroup>
 
 	<ItemGroup>
 		<PackageReference Include="Microsoft.Extensions.Hosting.Systemd" Version="7.0.0-rc*" />
