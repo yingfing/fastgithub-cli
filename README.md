@@ -36,12 +36,13 @@ cp scripts/gofastgithub.initd /etc/init.d/gofastgithub && chmod +x /etc/init.d/g
 #    （命令行方式：gofastgithub install-ca 打印手动安装命令）
 
 # 4. 使用（三选一，可叠加）
-# a) 浏览器/系统代理设为 http://设备IP:8118，或 PAC 地址 http://设备IP:38457/pac
+# a) Windows/macOS：什么都不用填！程序启动自动把系统代理指向 PAC（仅加速域走代理），
+#    退出时自动还原。Linux 桌面同样自动（GNOME）；其它场景手动设 PAC http://设备IP:38457/pac
 # b) 系统 DNS 设为 设备IP —— 加速域名直接回优选 IP，无需代理与证书
 # c) Linux root 透明模式: ./scripts/iptables.sh start
 ```
 
-**平台能力矩阵**：Windows（amd64/arm64/386）与 macOS（amd64/arm64）使用代理/PAC 模式（面板/门户/智能优选全功能）；Linux 额外支持透明反代 + DNS 接管（iptables）。
+**平台能力矩阵**：Windows（amd64/arm64/386）与 macOS（amd64/arm64）使用代理/PAC 模式（面板/门户/智能优选全功能，**系统代理自动接管、退出自动还原，无需手动填写**）；Linux 额外支持透明反代 + DNS 接管（iptables）；**Android**（arm64/amd64）在 Termux 中直接运行，手机 WiFi 代理设 PAC `http://127.0.0.1:38457/pac` 即可。
 
 ## CLI
 
@@ -59,6 +60,7 @@ gofastgithub version                     # 版本
 - `doh`：直连 IP 端点列表（默认 6 节点，多节点并行聚合，任一存活即可解析）
 - `captive_portal`：强制门户开关（默认开）
 - `auto_fallback` / `auto_fallback_max`：智能优选开关与动态域上限（默认开 / 10）
+- `auto_sys_proxy`：自动接管系统代理（默认开）：启动写 PAC、退出自动还原；可关闭
 
 ## 与 C# 版（v3.0.0 及更早）的差异
 
@@ -66,7 +68,7 @@ gofastgithub version                     # 版本
 |---|---|---|
 | 运行内存 | 55~75MB | **~13MB** |
 | 二进制 | 20MB（self-contained） | **~6MB 静态单文件** |
-| 平台 | 10 RID | 10 平台（含 musl 静态） |
+| 平台 | 10 RID | 12 平台（含 musl 静态 + Android 手机） |
 | Windows 透明拦截 | WinDivert | 暂无（代理/PAC 模式，功能等价） |
 | DNS | dnscrypt-proxy 子进程 + DoH | 内置 DoH 直连 IP 多节点，零外部依赖 |
 | 面板 | ✔ | ✔（Fluent 风格，配置热更回写 yaml） |
@@ -79,4 +81,4 @@ gofastgithub version                     # 版本
 - 未装证书访问 https://example.com → 302 门户引导 → 自检 → 放行 → 真站转发
 - 智能优选：清单外域名失败自动纳入（日志 `已自动纳入优选（1/10）`）→ 优选直连
 - DoH 直连 IP 并行聚合、配置热更（内存+yaml 持久化）、PAC 分流
-- 交叉编译：Windows amd64/386/arm64、macOS amd64/arm64、Linux glibc/musl 全部通过
+- 交叉编译：Windows amd64/386/arm64、macOS amd64/arm64、Linux glibc/musl、Android arm64/amd64 全部通过

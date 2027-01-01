@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 )
 
 var version = "dev"
@@ -62,7 +64,9 @@ func main() {
 
 	// 面板（证书/PAC/状态/配置热更/门户自检）
 	ca, _ := LoadOrGenCA(cfg)
-	panel := NewPanelServer(cfg, *flagCfg, pool, ca, up.portal, fallback)
+	// 自动接管系统代理（启动写入 PAC，退出自动还原）——用户无需手动填任何代理地址
+	sysProxy := NewSysProxyManager(cfg)
+	panel := NewPanelServer(cfg, *flagCfg, pool, ca, up.portal, fallback, sysProxy)
 	if err := panel.Start(); err != nil {
 		log.Fatalf("面板启动失败: %v", err)
 	}
@@ -85,7 +89,13 @@ func main() {
 	}
 
 	log.Printf("gofastgithub %s 启动完成", version)
-	select {} // 常驻
+
+	// 常驻 + 优雅退出：Ctrl/Ctrl+C（Windows 控制台关闭同样触发）时还原系统代理
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
+	<-quit
+	log.Println("收到退出信号，还原系统代理后退出…")
+	sysProxy.Disable()
 }
 
 func httpListenAndServe(addr string, up *Upstream) error {

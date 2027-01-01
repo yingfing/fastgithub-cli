@@ -91,6 +91,17 @@ footer{color:var(--dim);font-size:11.5px;margin-top:26px;text-align:center}
 </div>
 
 <div class="card">
+  <h2>系统代理（自动接管）</h2>
+  <div class="kv"><span>接管状态</span><b id="kvSysProxy"><span class="dot y"></span>检测中…</b></div>
+  <div class="kv"><span>PAC 地址</span><b id="kvPacUrl">-</b></div>
+  <div class="row"><span style="font-size:13px">启动时自动设置、退出时自动还原</span>
+  <select id="spMode"><option value="true">开启</option><option value="false">关闭</option></select>
+  <button class="btn sm" onclick="saveSimple('auto_sys_proxy','spMode','spState')">保存</button></div>
+  <div class="state" id="spState"></div>
+  <div class="hint">开启后系统代理自动指向 PAC：<b>加速域名走代理，其余全部直连</b>，不接管你的全部流量。浏览器无需任何手动配置。</div>
+</div>
+
+<div class="card">
   <h2>强制门户</h2>
   <div class="row"><span style="font-size:13px">未装证书的设备访问 https 网站时引导安装</span>
   <select id="captiveMode"><option value="true">开启</option><option value="false">关闭</option></select>
@@ -175,6 +186,11 @@ function loadStatus(){
     document.getElementById('proxyHint').textContent=location.hostname+':'+s.listen.proxy;
     document.getElementById('upDns').textContent=s.upstreamDNS||'-';
     document.getElementById('captiveMode').value=String(s.captivePortal!==false);
+    document.getElementById('spMode').value=String(s.sysProxy===true);
+    document.getElementById('kvPacUrl').textContent=s.sysProxyPac||'-';
+    var sp=document.getElementById('kvSysProxy');
+    if(s.sysProxy===true){sp.innerHTML='<span class="dot g"></span>已接管（退出自动还原）'}
+    else{sp.innerHTML='<span class="dot r"></span>未接管（请手动设置 PAC 或开启上面的开关）'}
     document.getElementById('fbMode').value=String(s.autoFallback!==false);
     document.getElementById('fbMax').value=s.autoFbMax||10;
     var dyn=s.dynamicDomains||[];

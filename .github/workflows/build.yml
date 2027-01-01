@@ -53,6 +53,12 @@ jobs:
           - goos: darwin
             goarch: arm64
             archive: tar.gz
+          - goos: android
+            goarch: arm64      # Android 手机（Termux / adb shell 直接运行）
+            archive: tar.gz
+          - goos: android
+            goarch: amd64      # Android 模拟器 / x86 设备
+            archive: tar.gz
 
     steps:
       - uses: actions/checkout@v4

@@ -21,10 +21,11 @@ type PanelServer struct {
 	ca       *CertAuthority
 	portal   *PortalState
 	fallback *AutoFallback
+	sysProxy *SysProxyManager
 }
 
-func NewPanelServer(cfg *Config, cfgPath string, pool *IPPool, ca *CertAuthority, portal *PortalState, fb *AutoFallback) *PanelServer {
-	return &PanelServer{cfg: cfg, cfgPath: cfgPath, pool: pool, ca: ca, portal: portal, fallback: fb}
+func NewPanelServer(cfg *Config, cfgPath string, pool *IPPool, ca *CertAuthority, portal *PortalState, fb *AutoFallback, sp *SysProxyManager) *PanelServer {
+	return &PanelServer{cfg: cfg, cfgPath: cfgPath, pool: pool, ca: ca, portal: portal, fallback: fb, sysProxy: sp}
 }
 
 // Start 启动面板监听（端口 0 则跳过）
@@ -114,6 +115,8 @@ func (p *PanelServer) serveStatus(w http.ResponseWriter, r *http.Request) {
 		"captivePortal":  p.cfg.CaptiveEnabled(),
 		"autoFallback":   p.cfg.FallbackEnabled(),
 		"autoFbMax":      p.cfg.AutoFallbackMax,
+		"sysProxy":       p.sysProxy.Active(),
+		"sysProxyPac":    p.sysProxy.PacURL(),
 		"certTrusted":    p.portal.Allowed(ip),
 		"dynamicDomains": p.fallback.List(),
 		"upstreamDNS":    p.cfg.UpstreamDNS,
@@ -187,6 +190,18 @@ func (p *PanelServer) serveConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p.cfg.AutoFallbackMax = v
+	case "auto_sys_proxy":
+		var v bool
+		if err := json.Unmarshal(body.Value, &v); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		p.cfg.AutoSysProxy = &v
+		if v {
+			p.sysProxy.Enable() // 幂等；失败仅日志提示
+		} else {
+			p.sysProxy.Disable()
+		}
 	case "doh":
 		var v []string
 		if err := json.Unmarshal(body.Value, &v); err != nil || len(v) == 0 {

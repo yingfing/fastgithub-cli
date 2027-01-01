@@ -32,3 +32,6 @@ captive_portal: true
 # 智能优选：无法访问的非清单域名自动纳入优选通道
 auto_fallback: true
 auto_fallback_max: 10   # 动态优选上限（防流量爆炸，连续 3 败拉黑 24h）
+# 自动系统代理：启动时把系统代理指向本程序 PAC（仅加速域走代理，其余直连），
+# 退出时自动还原。Windows=注册表 / macOS=networksetup(需 sudo) / Linux=GNOME 桌面，无桌面自动跳过
+auto_sys_proxy: true

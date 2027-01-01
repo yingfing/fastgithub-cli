@@ -44,6 +44,9 @@ type Config struct {
 	AutoFallback *bool `yaml:"auto_fallback,omitempty"`
 	// 动态优选域上限（防止无限探测炸流量）
 	AutoFallbackMax int `yaml:"auto_fallback_max,omitempty"`
+	// 自动系统代理：启动时把系统代理指向本程序 PAC（仅加速域走代理），退出时自动还原
+	// Windows=注册表 PAC / macOS=networksetup / Linux=GNOME gsettings（无桌面自动跳过）
+	AutoSysProxy *bool `yaml:"auto_sys_proxy,omitempty"`
 }
 
 func DefaultConfig() *Config {
@@ -66,6 +69,7 @@ func DefaultConfig() *Config {
 	on := true
 	c.CaptivePortal = &on
 	c.AutoFallback = &on
+	c.AutoSysProxy = &on
 	return c
 }
 
@@ -126,6 +130,10 @@ func (c *Config) CaptiveEnabled() bool {
 
 func (c *Config) FallbackEnabled() bool {
 	return c.AutoFallback == nil || *c.AutoFallback
+}
+
+func (c *Config) SysProxyEnabled() bool {
+	return c.AutoSysProxy == nil || *c.AutoSysProxy
 }
 
 // MatchDomain 后缀匹配：host == d 或 host 以 ".d" 结尾（等价 *.d 通配）
